@@ -80,4 +80,23 @@ class PortalSettingsTest {
         assertEquals(150, prefs.getInt("text_size_percent", 0))
         assertEquals("private", prefs.getString("admin_pin_hash", null))
     }
+
+    @Test fun validationIdentifiesAllowedArgumentAndConstraintWithoutRejectedValues() {
+        val range = assertThrows(CollectionValidationException::class.java) {
+            PortalSettings.validate(snapshot("""{"time_limit_seconds":901}"""))
+        }
+        assertEquals("settings.time_limit_seconds", range.argument)
+        assertEquals("an integer in 0..900", range.expected)
+        val limits = assertThrows(CollectionValidationException::class.java) {
+            PortalSettings.validate(snapshot("""{"logic_rewards_MULTIPLICATION_first":20,"logic_rewards_MULTIPLICATION_second":10}"""))
+        }
+        assertEquals("settings.logic_rewards_MULTIPLICATION_first/second", limits.argument)
+        assertTrue(limits.expected.contains("first <= second"))
+        val unknown = assertThrows(CollectionValidationException::class.java) {
+            PortalSettings.validate(snapshot("""{"private-name-secret":"secret-token"}"""))
+        }
+        assertEquals("settings.key", unknown.argument)
+        assertFalse(unknown.message!!.contains("private-name-secret"))
+        assertFalse(unknown.message!!.contains("secret-token"))
+    }
 }

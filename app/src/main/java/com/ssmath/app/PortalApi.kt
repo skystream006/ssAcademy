@@ -34,8 +34,12 @@ internal data class PortalAccount(val origin: String, val student: String) {
 @Serializable
 internal data class PortalDevice(val status: String, val fingerprint: String) {
     init {
-        require(status in setOf("pending", "approved", "expired", "revoked") &&
-            fingerprint.matches(Regex("[0-9a-f]{16}")))
+        collectionValidation("device.status", "pending, approved, expired, or revoked") {
+            require(status in setOf("pending", "approved", "expired", "revoked"))
+        }
+        collectionValidation("device.fingerprint", "16 lowercase hexadecimal characters") {
+            require(fingerprint.matches(Regex("[0-9a-f]{16}")))
+        }
     }
     val canSync get() = status == "approved"
 }
@@ -43,7 +47,9 @@ internal data class PortalDevice(val status: String, val fingerprint: String) {
 @Serializable
 internal data class PortalApproval(val device: PortalDevice, val bearerToken: String? = null) {
     init {
-        require(bearerToken == null || (device.canSync && bearerToken.matches(Regex("[0-9a-f]{64}"))))
+        collectionValidation("bearerToken", "absent, or 64 lowercase hexadecimal characters for an approved device") {
+            require(bearerToken == null || (device.canSync && bearerToken.matches(Regex("[0-9a-f]{64}"))))
+        }
     }
 }
 
@@ -81,17 +87,27 @@ internal class PortalApi(callFactory: Call.Factory? = null) {
     }
 
     fun download(account: PortalAccount, bearerToken: String, id: String): ServerCollection {
-        val expected = requireNotNull(normalizedImportId(id))
+        val expected = collectionValidation("download.id", "a UUID import ID") {
+            requireNotNull(normalizedImportId(id))
+        }
         val result = try {
             request(account, "imports/$expected", bearerToken)
         } catch (error: PortalHttpError) {
             if (error.status == 404) throw ImportNotFound() else throw error
         }
         val detail = json.decodeFromJsonElement(ImportDetail.serializer(), result.importRecord())
-        require(detail.id == expected && detail.revision >= 1)
-        require(detail.animations.size <= 2048 && detail.rewards.distinctBy { it.id }.size == detail.rewards.size)
+        collectionValidation("import.id", "equal to the requested import ID") { require(detail.id == expected) }
+        collectionValidation("import.revision", "at least 1") { require(detail.revision >= 1) }
+        collectionValidation("import.animations", "at most 2048 entries") { require(detail.animations.size <= 2048) }
+        collectionValidation("import.rewards", "unique reward IDs") {
+            require(detail.rewards.distinctBy { it.id }.size == detail.rewards.size)
+        }
         val backup = CollectionBackup(detail.format, detail.version,
-            detail.rewards.associate { it.id to RewardBalance(it.whole, it.fragments) }, detail.animations.toSet(),
+            detail.rewards.associate { row ->
+                row.id to collectionValidation("rewards.${row.id.name}", "whole in 0..${(Int.MAX_VALUE - 2) / 3}, fragments in 0..2") {
+                    RewardBalance(row.whole, row.fragments)
+                }
+            }, detail.animations.toSet(),
             detail.settings?.let(PortalSettings::validate))
         return ServerCollection(expected, detail.revision, backup)
     }
@@ -101,10 +117,14 @@ internal class PortalApi(callFactory: Call.Factory? = null) {
             put("source", "ssAcademy Android $fingerprint")
             put("data", json.encodeToJsonElement(CollectionBackup.serializer(), local))
         })
-        return requireNotNull(normalizedImportId(json.decodeFromJsonElement(ImportReceipt.serializer(), result.importRecord()).id))
+        return collectionValidation("receipt.id", "a UUID import ID") {
+            requireNotNull(normalizedImportId(json.decodeFromJsonElement(ImportReceipt.serializer(), result.importRecord()).id))
+        }
     }
 
-    private fun JsonObject.importRecord() = requireNotNull(this["import"] as? JsonObject) { "Missing import record." }
+    private fun JsonObject.importRecord() = collectionValidation("response.import", "a JSON object") {
+        requireNotNull(this["import"] as? JsonObject) { "Missing import record." }
+    }
 
     private fun request(account: PortalAccount, path: String, bearerToken: String? = null, body: JsonObject? = null): JsonObject {
         val request = Request.Builder().url("${account.origin}/ssacademy/api/$path")
@@ -115,7 +135,9 @@ internal class PortalApi(callFactory: Call.Factory? = null) {
             if (!response.isSuccessful) throw PortalHttpError(response.code)
             val source = response.body?.source() ?: throw IOException("Missing portal response.")
             // Detail responses include revision audit metadata in addition to the bounded collection.
-            require(!source.request(1024L * 1024 + 1)) { "Portal response too large." }
+            collectionValidation("response.size", "at most 1048576 bytes") {
+                require(!source.request(1024L * 1024 + 1)) { "Portal response too large." }
+            }
             return Json.decodeFromString(JsonObject.serializer(), source.readByteArray().decodeToString(throwOnInvalidSequence = true))
         }
     }

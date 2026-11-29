@@ -18,8 +18,12 @@ internal data class CollectionBackup(
     val settings: JsonObject? = null
 ) {
     init {
-        require(format == FORMAT) { "This is not an ssAcademy collection file." }
-        require(version == VERSION) { "Unsupported collection file version. Update ssAcademy on both devices." }
+        collectionValidation("collection.format", FORMAT) {
+            require(format == FORMAT) { "This is not an ssAcademy collection file." }
+        }
+        collectionValidation("collection.version", VERSION.toString()) {
+            require(version == VERSION) { "Unsupported collection file version. Update ssAcademy on both devices." }
+        }
         settings?.let(PortalSettings::validate)
     }
 

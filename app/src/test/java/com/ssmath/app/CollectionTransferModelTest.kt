@@ -221,6 +221,30 @@ class CollectionTransferModelTest {
         assertNotNull(portal.token)
     }
 
+    @Test fun invalidServerRevisionProducesActionablePrivateDiagnostics() {
+        connect()
+        val id = requireNotNull(sync.importId)
+        portal.readBody = """{"import":{"id":"$id","revision":0,"format":"ssAcademy-collections",
+            "version":1,"rewards":[],"animations":[],"private":"secret-token"}}"""
+        val error = assertThrows(CollectionValidationException::class.java) {
+            portal.api.download(requireNotNull(sync.account), requireNotNull(portal.bearerToken), id)
+        }
+        val logger = DebugLogStore(application)
+        logger.clear()
+        try {
+            assertTrue(logger.setEnabled(true))
+            logger.event(DebugEvent.COLLECTION_SYNC_FAILURE, error = error)
+            val log = logger.read()
+            assertTrue(log.contains("argument=import.revision expected=at least 1"))
+            assertTrue(log.contains("com.ssmath.app.PortalApi.download(PortalApi.kt:"))
+            assertFalse(log.contains(id))
+            assertFalse(log.contains("secret-token"))
+        } finally {
+            logger.setEnabled(false)
+            logger.clear()
+        }
+    }
+
     @Test fun legacyUsernameLinksKeepTheirEncryptedCredentialAndOwnedImport() {
         connect()
         val secret = requireNotNull(portal.token)

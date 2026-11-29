@@ -56,54 +56,86 @@ internal object PortalSettings {
     fun contains(key: String?) = key != null && key in rules
 
     fun validate(input: JsonObject): JsonObject {
-        require(input.size <= 128 && input.toString().toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+        collectionValidation("settings", "at most 128 keys and 65536 UTF-8 bytes") {
+            require(input.size <= 128 && input.toString().toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+        }
         val result = JsonObject(input.toSortedMap().mapValues { (key, value) ->
-            val rule = requireNotNull(rules[key]) { "Unsupported portable setting." }
-            if (rule.set) {
-                val array = requireNotNull(value as? JsonArray)
-                require(array.size <= 256)
-                JsonArray(array.map {
-                    val text = requireNotNull(it as? JsonPrimitive)
-                    require(text.isString && validString(text.content) && text.content in requireNotNull(rule.values))
-                    text.content
-                }.distinct().sorted().map(::JsonPrimitive))
-            } else {
-                val primitive = requireNotNull(value as? JsonPrimitive)
-                when {
-                    rule.range != null -> require(!primitive.isString && primitive.intOrNull in rule.range)
-                    rule.values != null -> require(primitive.isString && validString(primitive.content) &&
-                        primitive.content in rule.values)
-                    else -> require(!primitive.isString && primitive.booleanOrNull != null)
+            val rule = collectionValidation("settings.key", "a supported portable preference key") {
+                requireNotNull(rules[key]) { "Unsupported portable setting." }
+            }
+            val expected = when {
+                rule.set -> "an array of at most 256 strings from ${rule.values}"
+                rule.range != null -> "an integer in ${rule.range}"
+                rule.values != null -> "a string from ${rule.values}"
+                else -> "a JSON boolean"
+            }
+            collectionValidation("settings.$key", expected) {
+                if (rule.set) {
+                    val array = requireNotNull(value as? JsonArray)
+                    require(array.size <= 256)
+                    JsonArray(array.map {
+                        val text = requireNotNull(it as? JsonPrimitive)
+                        require(text.isString && validString(text.content) && text.content in requireNotNull(rule.values))
+                        text.content
+                    }.distinct().sorted().map(::JsonPrimitive))
+                } else {
+                    val primitive = requireNotNull(value as? JsonPrimitive)
+                    when {
+                        rule.range != null -> require(!primitive.isString && primitive.intOrNull in rule.range)
+                        rule.values != null -> require(primitive.isString && validString(primitive.content) &&
+                            primitive.content in rule.values)
+                        else -> require(!primitive.isString && primitive.booleanOrNull != null)
+                    }
+                    primitive
                 }
-                primitive
             }
         })
         fun number(key: String, fallback: Int) = (result[key] as? JsonPrimitive)?.intOrNull ?: fallback
-        require(number("minimum", 1) <= number("maximum", 10))
-        val legacy = RewardThresholds(number("reward_tier_1_minimum", 25), number("reward_tier_2_minimum", 50),
-            number("reward_tier_3_minimum", maxOf(100, number("reward_tier_2_minimum", 50) + 1)))
+        collectionValidation("settings.minimum/maximum", "minimum <= maximum (defaults: 1 and 10)") {
+            require(number("minimum", 1) <= number("maximum", 10))
+        }
+        val thresholdConstraint = "tier1 < tier2 < tier3; tiers 1/2 in 1..1000 and tier3 in 1..1001, including inherited defaults"
+        val legacy = collectionValidation("settings.reward_tier_minimum", thresholdConstraint) {
+            RewardThresholds(number("reward_tier_1_minimum", 25), number("reward_tier_2_minimum", 50),
+                number("reward_tier_3_minimum", maxOf(100, number("reward_tier_2_minimum", 50) + 1)))
+        }
         (MathRewardGame.entries.map { it.rewardPreferencePrefix } +
             ReadingGame.entries.map { it.rewardPreferencePrefix }).forEach { prefix ->
-            RewardThresholds(number("${prefix}_tier_1_minimum", legacy.tier1Minimum),
-                number("${prefix}_tier_2_minimum", legacy.tier2Minimum),
-                number("${prefix}_tier_3_minimum", legacy.tier3Minimum))
+            collectionValidation("settings.${prefix}_tier_minimum", thresholdConstraint) {
+                RewardThresholds(number("${prefix}_tier_1_minimum", legacy.tier1Minimum),
+                    number("${prefix}_tier_2_minimum", legacy.tier2Minimum),
+                    number("${prefix}_tier_3_minimum", legacy.tier3Minimum))
+            }
         }
         val chanceKeys = listOf("toys_1", "toys_2", "toys_3", "good_behavior_point")
             .map { "reward_tier_3_${it}_percentage" }
-        if (chanceKeys.any { it in result }) Tier3RewardChances(number(chanceKeys[0], 34),
-            number(chanceKeys[1], 33), number(chanceKeys[2], 33), number(chanceKeys[3], 0))
-        require(LogicMathSettings(number("logic_minimum_pictures", 2), number("logic_maximum_pictures", 3),
-            number("logic_minimum_length", 3), number("logic_maximum_length", 4)).isValid)
+        if (chanceKeys.any { it in result }) collectionValidation("settings.reward_tier_3_percentages",
+            "each in 0..100 and sum equal to 100 (defaults: 34, 33, 33, 0)") {
+            Tier3RewardChances(number(chanceKeys[0], 34),
+                number(chanceKeys[1], 33), number(chanceKeys[2], 33), number(chanceKeys[3], 0))
+        }
+        collectionValidation("settings.logic_picture_limits",
+            "pictures in 2..6, lengths in 2..8; each minimum <= maximum; minimumPictures <= minimumLength and maximumPictures <= maximumLength (defaults: 2, 3, 3, 4)") {
+            require(LogicMathSettings(number("logic_minimum_pictures", 2), number("logic_maximum_pictures", 3),
+                number("logic_minimum_length", 3), number("logic_maximum_length", 4)).isValid)
+        }
         Operation.entries.forEach { operation ->
             val prefix = "rewards_${operation.name}_"
+            val numberConstraint = "integers in $MIN_MAXIMUM..$MAX_MAXIMUM" +
+                if (operation.usesIndependentMaximums(isLogicMath = true)) "; independent maximums"
+                else "; first <= second, including inherited defaults"
             val first = number("${prefix}first", if (operation == Operation.DIVISION)
                 number("division_maximum_first", number("maximum", 10)) else number("minimum", 1))
             val second = number("${prefix}second", if (operation == Operation.DIVISION)
                 number("division_maximum_second", number("maximum", 10)) else number("maximum", 10))
-            require(RewardsGameDefaults(first.toString(), second.toString()).isValid(operation, isLogicMath = true))
+            collectionValidation("settings.${prefix}first/second", numberConstraint) {
+                require(RewardsGameDefaults(first.toString(), second.toString()).isValid(operation, isLogicMath = true))
+            }
             val logicPrefix = "logic_rewards_${operation.name}_"
-            require(RewardsGameDefaults(number("${logicPrefix}first", first).toString(),
-                number("${logicPrefix}second", second).toString()).isValid(operation, isLogicMath = true))
+            collectionValidation("settings.${logicPrefix}first/second", numberConstraint) {
+                require(RewardsGameDefaults(number("${logicPrefix}first", first).toString(),
+                    number("${logicPrefix}second", second).toString()).isValid(operation, isLogicMath = true))
+            }
         }
         return result
     }
@@ -111,13 +143,15 @@ internal object PortalSettings {
     private fun validString(value: String) = value.length <= 128 && value.none(Char::isISOControl)
 
     fun read(preferences: SharedPreferences): JsonObject = validate(JsonObject(
-        preferences.all.filterKeys(::contains).mapValues { (_, value) ->
-            when (value) {
-                is Boolean -> JsonPrimitive(value)
-                is Int -> JsonPrimitive(value)
-                is String -> JsonPrimitive(value)
-                is Set<*> -> JsonArray(value.map { JsonPrimitive(requireNotNull(it as? String)) })
-                else -> throw IllegalArgumentException("Invalid portable preference type.")
+        preferences.all.filterKeys(::contains).mapValues { (key, value) ->
+            collectionValidation("settings.$key", "a Boolean, Int, String, or set of strings") {
+                when (value) {
+                    is Boolean -> JsonPrimitive(value)
+                    is Int -> JsonPrimitive(value)
+                    is String -> JsonPrimitive(value)
+                    is Set<*> -> JsonArray(value.map { JsonPrimitive(requireNotNull(it as? String)) })
+                    else -> throw IllegalArgumentException("Invalid portable preference type.")
+                }
             }
         }
     ))

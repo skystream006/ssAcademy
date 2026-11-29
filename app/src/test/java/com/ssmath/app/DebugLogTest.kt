@@ -66,6 +66,39 @@ class DebugLogTest {
         assertTrue(store.read().endsWith("GAME_FINISHED status=99999\n"))
     }
 
+    @Test fun syncFailureIncludesSafeValidationAndCauseTraceWithoutRawMessages() {
+        store.setEnabled(true)
+        val cause = IllegalArgumentException("Bearer secret-token https://private.example Learner\nAPP_CRASH")
+        cause.stackTrace = arrayOf(StackTraceElement("com.ssmath.app.PortalApi", "download", "PortalApi.kt", 91))
+        val error = CollectionValidationException("import.revision", "at least 1", cause)
+        store.event(DebugEvent.COLLECTION_SYNC_FAILURE, error = error)
+        val text = store.read()
+        assertTrue(text.contains("argument=import.revision expected=at least 1"))
+        assertTrue(text.contains("cause=java.lang.IllegalArgumentException"))
+        assertTrue(text.contains("com.ssmath.app.PortalApi.download(PortalApi.kt:91)"))
+        assertFalse(text.contains("secret-token"))
+        assertFalse(text.contains("private.example"))
+        assertFalse(text.contains("Learner"))
+        assertFalse(text.contains("APP_CRASH"))
+        assertEquals(2, text.lineSequence().count { it.isNotEmpty() })
+    }
+
+    // API 29+ AtomicFile relies on POSIX rename-overwrite, unavailable in Windows Robolectric.
+    @Config(sdk = [28])
+    @Test fun syncFailureTraceIsBoundedAndReactiveEventsStaySingleLine() {
+        store.setEnabled(true, DebugLogMode.REACTIVE)
+        val error = IllegalArgumentException("secret").apply {
+            stackTrace = Array(1000) { StackTraceElement("com.ssmath.app.PortalApi", "download", "PortalApi.kt", it) }
+        }
+        repeat(150) { store.event(DebugEvent.COLLECTION_SYNC_FAILURE, status = it, error = error) }
+        val lines = store.read().lineSequence().filter { it.isNotEmpty() }.toList()
+        assertTrue(lines.size in 1..DebugLogStore.MAX_REACTIVE_ENTRIES)
+        assertTrue(lines.last().contains("status=149"))
+        assertTrue(lines.all { it.contains("trace=") && !it.contains("secret") })
+        assertTrue(directory.listFiles()!!.all { it.length() <= DebugLogStore.MAX_FILE_BYTES })
+    }
+
+    @Config(sdk = [28])
     @Test fun reactiveModeKeepsOnlyTheLatestEvents() {
         store.setEnabled(true, DebugLogMode.REACTIVE)
         repeat(250) { store.event(DebugEvent.GAME_STARTED, status = it) }

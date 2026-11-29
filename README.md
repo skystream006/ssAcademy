@@ -766,9 +766,12 @@ removes your practice history.
 ## Debug logging
 
 **Settings > Debug logging** is off by default. When enabled, choose **Full**
-(rotating log files, up to 64 KB) or **Reactive** (only the latest 100 events).
-Only event names, status numbers and exception class names are recorded — never
-answers, practice results or other personal content. Logs are stored privately on
+(rotating log files, up to 64 KB) or **Reactive** (up to the latest 100 events within 32 KB).
+Event names, status numbers and exception class names are recorded. Collection-sync
+failures also show a bounded cause/function trace with source lines, plus the invalid
+argument and its allowed format or range when an application validator rejects it.
+Raw exception messages, rejected values, credentials, answers, practice results and
+other personal content are never recorded. Logs are stored privately on
 the device and can be viewed, shared or cleared from Settings.
 
 Open **Settings > Admin Menu > Debug Menu** after unlocking Admin Menu.

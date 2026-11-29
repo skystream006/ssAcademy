@@ -13,9 +13,9 @@ Paths use [common notation](../../repo-router/references/common.md). Load this i
 ## Invariants
 
 - Logging is off by default. Settings use a separate `debug_logging` preference store and files live in no-backup storage.
-- Accepted payloads are enum labels, numeric status, and sanitized exception class names. Do not log arbitrary throwable strings, names, answers, stories, PINs, URLs with credentials, or other private content.
+- Accepted payloads are enum labels, numeric status, and sanitized exception class names. Collection sync failures also include a bounded cause/function trace (source file and line) and application-authored `CollectionValidationException` argument/constraint labels. Unknown setting keys, rejected values, and arbitrary throwable messages are never logged. Do not log names, answers, stories, PINs, URLs with credentials, or other private content.
 - The bounded single-thread executor discards old queued work rather than blocking UI. File rotation and export also have explicit limits.
-- FULL mode retains bounded current/previous files; REACTIVE mode retains the latest bounded event list. Keep current constants authoritative rather than duplicating limits in callers.
+- FULL mode retains bounded current/previous files; REACTIVE mode retains the latest event list within both the entry-count and file-byte limits. Keep current constants authoritative rather than duplicating limits in callers.
 - A generation guard prevents queued writes after disabling/clearing/reconfiguring logging. Preserve synchronization and stale-work rejection.
 - Crash logging freezes after the crash event and delegates to the previous uncaught exception handler. Do not swallow the crash or replace normal Android handling.
 - Share uses an explicit text intent with a bounded export, not a remote telemetry upload. Clearing logs must not silently change opt-in preferences.
