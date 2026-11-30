@@ -75,9 +75,9 @@ fun DebugLogSettings() {
             }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "Debug logging" })
         }
         Text("Mode: ${if (mode == DebugLogMode.FULL) "Full" else "Reactive"}")
-        Text("Off by default. Saves up to 64 KB privately on this device. Only event types, status numbers and exception classes are recorded—not answers, practice results or other personal content.",
+        Text("Off by default. Saves up to 64 KB privately on this device. Records event types, status numbers and exception classes. Collection sync failures also include function traces and safe argument requirements, not rejected values, credentials or personal content.",
             Modifier.testTag("debug-logging-description"))
-        Text("Full rotates bounded log files. Reactive keeps the latest 100 complete events.")
+        Text("Full rotates bounded log files. Reactive keeps up to the latest 100 complete events within 32 KB.")
         Text("Turning this off stops collection. Saved logs remain until you clear them. Review before sharing.")
         FlowRow {
             TextButton(enabled = !busy, onClick = {
@@ -111,7 +111,7 @@ fun DebugLogSettings() {
         SettingsDialog(
             onDismissRequest = { choosingMode = false },
             title = { Text("Choose debug logging mode") },
-            text = { Text("Full keeps rotating logs (up to 64 KB). Reactive keeps only the latest 100 complete events. Neither mode records credentials or personal content.") },
+            text = { Text("Full keeps rotating logs (up to 64 KB). Reactive keeps up to the latest 100 complete events within 32 KB. Neither mode records credentials or personal content.") },
             confirmButton = {
                 TextButton(onClick = { enableLogging(DebugLogMode.FULL) }) { Text("Full") }
                 TextButton(onClick = { enableLogging(DebugLogMode.REACTIVE) }) { Text("Reactive") }

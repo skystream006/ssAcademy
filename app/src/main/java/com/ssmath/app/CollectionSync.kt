@@ -59,7 +59,7 @@ internal class CollectionSync(
         checkApproval(target, register = true)
     }
 
-    fun check() = run { checkApproval(requireNotNull(account), register = false) }
+    fun check() = run { checkApproval(requireAccount(), register = false) }
 
     private suspend fun checkApproval(target: PortalAccount, register: Boolean) {
         val approval = withContext(io) {
@@ -181,15 +181,18 @@ internal class CollectionSync(
     }
 
     private suspend fun fetch(id: String): ServerCollection = withContext(io) {
-        val target = requireNotNull(account)
+        val target = requireAccount()
         api.download(target, link.bearerToken(target), id)
     }
 
     private suspend fun push(local: CollectionBackup) {
         val digest = local.digest()
         val id = withContext(io) {
-            val target = requireNotNull(account)
-            api.upload(target, link.bearerToken(target), local, requireNotNull(link.fingerprint))
+            val target = requireAccount()
+            val sourceFingerprint = collectionValidation("link.fingerprint", "present for an enrolled device") {
+                requireNotNull(link.fingerprint)
+            }
+            api.upload(target, link.bearerToken(target), local, sourceFingerprint)
                 .also { link.rememberImport(it, digest, verified = false) }
         }
         // A duplicate receipt may point at an administratively corrected snapshot.
@@ -206,6 +209,10 @@ internal class CollectionSync(
         preview = null
         retryDelay = 0L
         message = "Collections are in sync."
+    }
+
+    private fun requireAccount() = collectionValidation("link.account", "present for an enrolled device") {
+        requireNotNull(account)
     }
 
     private fun run(retry: Boolean = false, action: suspend () -> Unit) {

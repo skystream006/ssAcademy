@@ -100,7 +100,7 @@ internal class DebugLogStore(context: Context) {
     @Synchronized
     fun event(event: DebugEvent, status: Int? = null, error: Throwable? = null, expectedGeneration: Long? = null) {
         if (frozen || !enabled || expectedGeneration != null && expectedGeneration != generation) return
-        // Only enum labels, numbers and class names can enter the file. Never stringify a throwable.
+        // Never stringify a throwable: its message may contain credentials or response data.
         runCatching {
             val line = buildString {
                 append(System.currentTimeMillis()).append(' ').append(event.name)
@@ -109,17 +109,23 @@ internal class DebugLogStore(context: Context) {
                     append(" exception=").append(it.javaClass.name
                         .filter { char -> char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char in "._$" }
                         .take(160))
+                    if (event == DebugEvent.COLLECTION_SYNC_FAILURE) appendSyncFailure(it)
                 }
                 append('\n')
             }.toByteArray(Charsets.UTF_8)
             check(directory.isDirectory || directory.mkdirs())
             if (mode == DebugLogMode.REACTIVE) {
-                val retained = read().lineSequence().filter { it.isNotEmpty() }.toList().takeLast(MAX_REACTIVE_ENTRIES - 1)
+                val retained = (read().lineSequence().filter { it.isNotEmpty() }.toList()
+                    .takeLast(MAX_REACTIVE_ENTRIES - 1) + line.toString(Charsets.UTF_8).trimEnd('\n')).toMutableList()
+                var bytes = retained.sumOf { it.toByteArray(Charsets.UTF_8).size + 1 }
+                while (bytes > MAX_FILE_BYTES && retained.isNotEmpty()) {
+                    bytes -= retained.removeAt(0).toByteArray(Charsets.UTF_8).size + 1
+                }
                 check(!previous.exists() || previous.delete())
                 val file = AtomicFile(current)
                 val output = file.startWrite()
                 try {
-                    output.write((retained.joinToString("", transform = { "$it\n" }) + line.toString(Charsets.UTF_8)).toByteArray())
+                    output.write(retained.joinToString("", transform = { "$it\n" }).toByteArray(Charsets.UTF_8))
                     file.finishWrite(output)
                 } catch (error: Throwable) {
                     file.failWrite(output)
@@ -134,6 +140,31 @@ internal class DebugLogStore(context: Context) {
             current.appendBytes(line)
         }
     }
+
+    private fun StringBuilder.appendSyncFailure(error: Throwable) {
+        val seen = mutableSetOf<Throwable>()
+        var current: Throwable? = error
+        repeat(4) { index ->
+            val failure = current ?: return
+            if (!seen.add(failure)) return
+            if (index > 0) append(" cause=").append(symbol(failure.javaClass.name))
+            if (failure is CollectionValidationException) {
+                append(" argument=").append(symbol(failure.argument))
+                append(" expected=").append(failure.expected.filter { it in ' '..'~' }.take(512))
+            }
+            val frames = (failure.stackTrace.take(4) +
+                failure.stackTrace.filter { it.className.startsWith("com.ssmath.app.") }.take(6))
+                .distinct().take(10)
+            append(" trace=").append(frames.joinToString("<-") { frame ->
+                "${symbol(frame.className)}.${symbol(frame.methodName)}(${symbol(frame.fileName.orEmpty())}:${frame.lineNumber})"
+            })
+            current = failure.cause
+        }
+    }
+
+    private fun symbol(value: String) = value.filter {
+        it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in "._$<>"
+    }.take(160)
 
     @Synchronized
     fun read(): String = listOf(previous, current).joinToString("") { file ->

@@ -56,8 +56,12 @@ internal class PortalLink(
     private fun credential(target: PortalAccount, name: String): String {
         if (account != target) throw IOException("The portal connection changed.")
         val encoded = prefs.getString(name, null) ?: throw IOException("The portal credential is missing. Check approval.")
-        val sealed = Base64.getDecoder().decode(encoded)
-        require(sealed.size > 28)
+        val sealed = collectionValidation("credential.encoding", "valid Base64") {
+            Base64.getDecoder().decode(encoded)
+        }
+        collectionValidation("credential.sealed", "more than 28 decoded bytes (12-byte IV and 16-byte authentication tag)") {
+            require(sealed.size > 28)
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed, 0, 12))
         cipher.updateAAD(target.binding())
