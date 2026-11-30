@@ -43,6 +43,7 @@ class PortalSettingsTest {
             """{"minimum":20,"maximum":10}""", """{"text_size_percent":201}""",
             """{"theme":"GREEN"}""", """{"theme":"green\u0000"}""", """{"mode":null}""",
             """{"disabled_rewards":["UNKNOWN"]}""", """{"question_count":1001}""",
+            """{"time_limit_minutes":60}""", """{"time_limit_minutes":"15"}""",
             """{"time_limit_seconds":901}""", """{"reward_tier_1_minimum":70}""",
             """{"math_basic_reward_tier_2_minimum":20}""",
             """{"reward_tier_3_toys_1_percentage":1}""", """{"logic_maximum_pictures":6}""",
@@ -57,6 +58,19 @@ class PortalSettingsTest {
         PortalSettings.validate(snapshot("""{"reward_tier_1_minimum":999,"reward_tier_2_minimum":1000,
             "reward_tier_3_minimum":1001,"division_maximum_first":10000,"division_maximum_second":1,
             "rewards_MULTIPLICATION_maximum_first":10000,"rewards_MULTIPLICATION_maximum_second":1}"""))
+    }
+
+    @Test fun localTimerSnapshotUsesCurrentSecondsAndBoundsEachGamesOwnLimit() {
+        val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("portable-timers", 0)
+        prefs.edit().clear().putString("time_limit_minutes", "obsolete").putInt("time_limit_seconds", 45)
+            .putInt("reading_time_limit_seconds", 3600).putInt("matrix_time_limit_seconds", -1).commit()
+        assertEquals(snapshot("""{"time_limit_seconds":45,"reading_time_limit_seconds":900,"matrix_time_limit_seconds":0}"""),
+            PortalSettings.read(prefs))
+        assertEquals("obsolete", prefs.getString("time_limit_minutes", null))
+        assertEquals(3600, prefs.getInt("reading_time_limit_seconds", 0))
+        prefs.edit().remove("time_limit_seconds").commit()
+        val failure = assertThrows(CollectionValidationException::class.java) { PortalSettings.read(prefs) }
+        assertEquals("settings.time_limit_minutes", failure.argument)
     }
 
     @Test fun failedPreferenceCommitRestoresPreviousOverridesAndReportsFailure() {
