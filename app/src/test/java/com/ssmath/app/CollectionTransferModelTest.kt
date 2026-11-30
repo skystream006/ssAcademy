@@ -207,6 +207,22 @@ class CollectionTransferModelTest {
     }
     @After fun cleanup() { models.clear(); file.delete() }
 
+    @Test fun legacyHourTimerSyncsWithoutChangingTheDeviceOrRepeatingTheUpload() {
+        settings.edit().clear().putInt("time_limit_minutes", 60).commit()
+        start()
+        assertEquals(900, model.timeLimitSeconds)
+        connect()
+        assertEquals("Collections are in sync.", sync.message)
+        assertEquals(JsonPrimitive(15), portal.uploads.single().settings?.get("time_limit_minutes"))
+        assertEquals(60, settings.getInt("time_limit_minutes", -1))
+
+        model.chooseTimeLimitSeconds(30); looper.idle()
+        assertEquals(JsonPrimitive(30), portal.uploads.last().settings?.get("time_limit_seconds"))
+        sync.sync(); looper.idle()
+        assertEquals("Collections are in sync.", sync.message)
+        assertEquals(2, portal.uploads.size)
+    }
+
     @Test fun studentNamesUseGameNameLimitsBeforeEnrollment() {
         for (invalid in listOf("", "   ", "x".repeat(41), "A\nB")) {
             sync.request("https://portal.example", invalid); looper.idle()

@@ -11,6 +11,14 @@ import kotlinx.serialization.json.intOrNull
 /** Only portable preferences: never identity, security, diagnostics, or activity data. */
 internal object PortalSettings {
     private data class Rule(val range: IntRange? = null, val values: Set<String>? = null, val set: Boolean = false)
+    private val timerRanges = buildMap {
+        val maxSeconds = timeLimitOptionsSeconds.last()
+        put("time_limit_minutes", 0..(maxSeconds / 60))
+        listOf("time_limit_seconds", "matrix_time_limit_seconds", "logic_time_limit_seconds",
+            "reading_time_limit_seconds", "science_time_limit_seconds", "advanced_time_limit_seconds").forEach {
+            put(it, 0..maxSeconds)
+        }
+    }
     private val rules = buildMap {
         listOf("slot_machine_fragment_reward", "show_timer", "math_pause_in_background",
             "rewards_enabled", "reading_rewards_enabled", "science_rewards_enabled", "advanced_rewards_enabled",
@@ -22,11 +30,7 @@ internal object PortalSettings {
         }
         put("question_count", Rule(MIN_QUESTION_COUNT..MAX_QUESTION_COUNT))
         put("text_size_percent", Rule(MIN_TEXT_SIZE_PERCENT..MAX_TEXT_SIZE_PERCENT))
-        put("time_limit_minutes", Rule(0..15))
-        listOf("time_limit_seconds", "matrix_time_limit_seconds", "logic_time_limit_seconds",
-            "reading_time_limit_seconds", "science_time_limit_seconds", "advanced_time_limit_seconds").forEach {
-            put(it, Rule(0..900))
-        }
+        timerRanges.forEach { (key, range) -> put(key, Rule(range)) }
         put("operation", Rule(values = Operation.entries.map { it.name }.toSet()))
         put("theme", Rule(values = COLOR_THEMES.map { it.first }.toSet()))
         put("mode", Rule(values = setOf("dark", "light")))
@@ -142,19 +146,23 @@ internal object PortalSettings {
 
     private fun validString(value: String) = value.length <= 128 && value.none(Char::isISOControl)
 
-    fun read(preferences: SharedPreferences): JsonObject = validate(JsonObject(
-        preferences.all.filterKeys(::contains).mapValues { (key, value) ->
+    fun read(preferences: SharedPreferences): JsonObject {
+        val local = preferences.all.filterKeys(::contains).toMutableMap()
+        // Seconds take precedence in game settings, even if the unused legacy key has the wrong type.
+        if (local["time_limit_seconds"] is Int && local["time_limit_minutes"] !is Int) local.remove("time_limit_minutes")
+        return validate(JsonObject(local.mapValues { (key, value) ->
             collectionValidation("settings.$key", "a Boolean, Int, String, or set of strings") {
                 when (value) {
                     is Boolean -> JsonPrimitive(value)
-                    is Int -> JsonPrimitive(value)
+                    // Old versions offered up to an hour. Cap only the local copy, never incoming data.
+                    is Int -> JsonPrimitive(timerRanges[key]?.let { value.coerceIn(it) } ?: value)
                     is String -> JsonPrimitive(value)
                     is Set<*> -> JsonArray(value.map { JsonPrimitive(requireNotNull(it as? String)) })
                     else -> throw IllegalArgumentException("Invalid portable preference type.")
                 }
             }
-        }
-    ))
+        }))
+    }
 
     fun replace(preferences: SharedPreferences, snapshot: JsonObject) {
         val normalized = validate(snapshot)

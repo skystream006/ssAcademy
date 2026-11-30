@@ -425,7 +425,10 @@ Saved preferences are preserved; the defaults below apply when no choice has bee
   Math limit, copied once; later edits do not change the other games or Reading.
   When both Math Rewards System and Show timer are enabled, each **Time limit per 5 questions** offers
   **None**, **5, 10, 11, 12, 13, 14, 15, 20, 30, or 45 seconds**, **1, 2, 3, or 4 minutes**, or **5, 10, or 15 minutes**.
-  Older saved selections above 15 minutes use 15 minutes for new games.
+  Older saved selections above 15 minutes use 15 minutes for new games. Collection sync
+  also caps these timers in the uploaded snapshot; you don't need to reset the timer or
+  reconnect the device. A newer Basic Math selection in seconds takes precedence over
+  the old shared value in minutes.
   **30 seconds per 5 questions** gives **1 minute 30 seconds for 15**,
   **2 minutes 30 seconds for 25**, and **5 minutes for 50 questions**.
   The total math limit scales with the chosen question count: **1 minute per 5 questions**
