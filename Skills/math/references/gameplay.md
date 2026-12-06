@@ -26,6 +26,8 @@ Paths use [common notation](../../repo-router/references/common.md).
 - Logic clues determine a unique assignment; different pictures may share equal values. Keep operation precedence, exact division, bounds/overflow checks, reproducible seeded generation, and final-answer range.
 - Persist original picture equations and submitted answers, not regenerated puzzles or only computed totals. `${SRC}/HistoryStore.kt` owns the saved result envelope.
 - Logic rows stay horizontal even when numeric equations use the vertical preference.
+- Numeric division always uses long division, including corrections and saved-result presentation;
+  the vertical preference still controls the other numeric operations.
 
 ## Session and settings boundaries
 

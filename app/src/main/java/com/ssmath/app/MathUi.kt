@@ -80,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -736,7 +737,9 @@ private fun PlayingScreen(model: MathViewModel, onQuit: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("submit-answer")) { Text("Submit") }
                 model.feedback?.let {
                     val correction = game.attempts.lastOrNull()?.takeIf {
-                        model.verticalEquations && model.showCorrectAnswers && !it.correct
+                        (model.verticalEquations ||
+                            (it.problem.logicPuzzle == null && it.problem.operation == Operation.DIVISION)) &&
+                            model.showCorrectAnswers && !it.correct
                     }?.problem
                     Text(if (correction == null) it.text else "Not quite:",
                         color = if (it.correct) CorrectGreen else WrongRed,
@@ -763,16 +766,19 @@ internal fun Equation(problem: Problem, answer: String, vertical: Boolean, style
         return
     }
     val description = "${problem.text} = $answer"
-    if (!vertical) {
+    val longDivision = problem.operation == Operation.DIVISION
+    if (!vertical && !longDivision) {
         Text(description, style = style, modifier = modifier)
         return
     }
     val left = problem.left.toString()
     val right = problem.right.toString()
-    val places = maxOf(left.length, right.length, answer.length)
-    val operands = "  ${left.padStart(places)}\n${problem.operation.symbol} ${right.padStart(places)}"
-    val result = "  ${answer.padStart(places)}"
-    val text = "$operands\n$result"
+    val places = if (longDivision) maxOf(left.length, answer.length)
+        else maxOf(left.length, right.length, answer.length)
+    val operands = if (longDivision) "$right  ${left.padStart(places)}"
+        else "  ${left.padStart(places)}\n${problem.operation.symbol} ${right.padStart(places)}"
+    val result = "${" ".repeat(if (longDivision) right.length + 2 else 2)}${answer.padStart(places)}"
+    val text = if (longDivision) "$result\n$operands" else "$operands\n$result"
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // Equal-width digits and a shared right edge keep every place aligned, even in RTL locales.
@@ -796,7 +802,24 @@ internal fun Equation(problem: Problem, answer: String, vertical: Boolean, style
                 scaledStyle(lower)
             }
         }
-        val width = with(density) { measurer.measure(text, fittedStyle, softWrap = false).size.width.toDp() }
+        val layout = measurer.measure(text, fittedStyle, softWrap = false)
+        val width = with(density) { layout.size.width.toDp() }
+        if (longDivision) {
+            val color = if (fittedStyle.color != Color.Unspecified) fittedStyle.color else LocalContentColor.current
+            Box(Modifier.width(width)) {
+                Text(text, style = fittedStyle, softWrap = false,
+                    modifier = Modifier.testTag("long-division-text"))
+                Canvas(Modifier.matchParentSize().testTag("long-division-bracket")) {
+                    val stroke = 1.dp.toPx()
+                    val bracketSpace = layout.getBoundingBox(result.length + 1 + right.length + 1)
+                    val x = bracketSpace.center.x
+                    val y = layout.getLineTop(1)
+                    drawLine(color, Offset(x, y), Offset(size.width - stroke / 2, y), strokeWidth = stroke)
+                    drawLine(color, Offset(x, y), Offset(x, layout.getLineBottom(1)), strokeWidth = stroke)
+                }
+            }
+            return@BoxWithConstraints
+        }
         Column(Modifier.width(width)) {
             Text(operands, style = fittedStyle, softWrap = false,
                 modifier = Modifier.fillMaxWidth().testTag("equation-operands"))
