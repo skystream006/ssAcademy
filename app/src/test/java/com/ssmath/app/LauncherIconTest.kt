@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherIconTest {
-    @Test fun completeBadgeFitsCircularSafeZoneAtDifferentLauncherSizes() {
+    @Test fun badgeFillsForegroundWithoutPaddingAtDifferentLauncherSizes() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         listOf(108, 216).forEach { size ->
             val foreground = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground))
@@ -25,18 +25,17 @@ class LauncherIconTest {
                 foreground.draw(Canvas(bitmap))
                 val pixels = IntArray(size * size)
                 bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
-                val radius = size * 33.0 / 108
-                var visiblePixels = 0
-                pixels.forEachIndexed { index, pixel ->
-                    if (pixel ushr 24 != 0) {
-                        visiblePixels++
-                        val x = index % size + 0.5 - size / 2.0
-                        val y = index / size + 0.5 - size / 2.0
-                        assertTrue("Badge pixel at ($x, $y) would be clipped at size $size",
-                            x * x + y * y <= radius * radius)
-                    }
-                }
-                assertTrue("Badge remains visible at size $size", visiblePixels > size * size / 10)
+                val visible = pixels.indices.filter { pixels[it] ushr 24 != 0 }
+                assertTrue("Badge remains visible at size $size", visible.isNotEmpty())
+                val margin = size / 10
+                assertTrue("Badge reaches the left edge at size $size",
+                    visible.minOf { it % size } < margin)
+                assertTrue("Badge reaches the right edge at size $size",
+                    visible.maxOf { it % size } >= size - margin)
+                assertTrue("Badge reaches the top edge at size $size",
+                    visible.minOf { it / size } < margin)
+                assertTrue("Badge reaches the bottom edge at size $size",
+                    visible.maxOf { it / size } >= size - margin)
             } finally {
                 bitmap.recycle()
             }

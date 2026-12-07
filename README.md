@@ -698,9 +698,8 @@ your user `Path`, and set `ANDROID_HOME` to your Android SDK directory.
 Restart the terminal or VS Code after changing environment variables.
 
 The launcher uses `app/src/main/res/drawable-nodpi/ic_launcher_artwork.png`.
-Its foreground adds proportional padding so the complete square badge fits inside
-Android's circular 66-dp adaptive-icon safe zone, including on round launchers.
-Keep that padding when replacing the artwork to avoid clipping its frame or text.
+Its foreground fills the adaptive-icon bounds without added padding.
+Android launchers apply their own icon masks, which can crop the badge's outer edges.
 
 The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`:
 
