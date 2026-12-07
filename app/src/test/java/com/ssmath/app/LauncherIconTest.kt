@@ -3,8 +3,10 @@ package com.ssmath.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,10 +17,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherIconTest {
-    @Test fun badgeFillsForegroundWithoutPaddingAtDifferentLauncherSizes() {
+    @Test fun launcherUsesStandardBitmapAndPreservesCompleteArtworkAtDifferentSizes() {
         val context = ApplicationProvider.getApplicationContext<Application>()
+        val launcher = requireNotNull(context.getDrawable(R.mipmap.ic_launcher))
+        assertTrue("Use a standard bitmap, not a cropped adaptive foreground", launcher is BitmapDrawable)
+        val artwork = (launcher as BitmapDrawable).bitmap
+        assertEquals(192, artwork.width)
+        assertEquals(192, artwork.height)
         listOf(108, 216).forEach { size ->
-            val foreground = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground))
+            val foreground = requireNotNull(context.getDrawable(R.mipmap.ic_launcher))
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             try {
                 foreground.setBounds(0, 0, size, size)
