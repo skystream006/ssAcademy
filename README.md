@@ -697,9 +697,11 @@ JDK 17 installation directory (not its `bin` folder), add `%JAVA_HOME%\bin` to
 your user `Path`, and set `ANDROID_HOME` to your Android SDK directory.
 Restart the terminal or VS Code after changing environment variables.
 
-The launcher uses `app/src/main/res/drawable-nodpi/ic_launcher_artwork.png`.
-Its foreground fills the adaptive-icon bounds without added padding.
-Android launchers apply their own icon masks, which can crop the badge's outer edges.
+The launcher uses a 192-by-192 PNG at `app/src/main/res/mipmap-nodpi/ic_launcher.png`,
+scaled from `app/src/main/res/drawable-nodpi/ic_launcher_artwork.png`.
+It uses a standard bitmap icon rather than an adaptive foreground so Android can
+fit the complete badge instead of cropping enlarged artwork. Regenerate the launcher
+PNG when replacing the source artwork.
 
 The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`:
 
