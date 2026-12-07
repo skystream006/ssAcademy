@@ -692,6 +692,16 @@ sh ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 On Windows use `.\gradlew.bat` with the same tasks. The checked-in Gradle wrapper
 verifies its distribution's SHA-256 checksum.
 
+If Windows cannot find Java, set the user `JAVA_HOME` environment variable to your
+JDK 17 installation directory (not its `bin` folder), add `%JAVA_HOME%\bin` to
+your user `Path`, and set `ANDROID_HOME` to your Android SDK directory.
+Restart the terminal or VS Code after changing environment variables.
+
+The launcher uses `app/src/main/res/drawable-nodpi/ic_launcher_artwork.png`.
+Its foreground adds proportional padding so the complete square badge fits inside
+Android's circular 66-dp adaptive-icon safe zone, including on round launchers.
+Keep that padding when replacing the artwork to avoid clipping its frame or text.
+
 The installable development APK is `app/build/outputs/apk/debug/app-debug.apk`:
 
 ```sh
