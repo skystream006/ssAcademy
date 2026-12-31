@@ -1203,6 +1203,48 @@ class MathAppTest {
         assertEquals(results.reversed(), store.load())
     }
 
+    @Test fun historyFiltersByActivityAndProblemTypeAndShowsGraphs() {
+        val store = HistoryStore(File(application.filesDir, "practice_history.json"))
+        val results = listOf(
+            PracticeResult(1, 1_700_000_000_000, Operation.ADDITION, 10, 1_000,
+                listOf(Attempt(Problem(1, 1, Operation.ADDITION), 2))),
+            PracticeResult(2, 1_700_000_000_001, Operation.SUBTRACTION, 10, 2_000,
+                listOf(Attempt(Problem(2, 1, Operation.SUBTRACTION), 0))),
+            PracticeResult(3, 1_700_000_000_002, Operation.MULTIPLICATION, 10, 3_000,
+                listOf(Attempt(Problem(2, 2, Operation.MULTIPLICATION), 4)), isMultiplicationMatrix = true)
+        )
+        results.forEach { store.add(it) }
+        val model = model()
+        compose.setContent { MathTheme { HistoryScreen(model) } }
+        compose.waitUntil(5_000) { model.history.size == results.size }
+
+        compose.onNodeWithText("Addition · 1 to 10").assertIsDisplayed()
+        compose.onNodeWithText("Multiplication Matrix · 1 to 10").assertIsDisplayed()
+        compose.onNodeWithTag("history-operation-ADDITION").performClick()
+        compose.onNodeWithText("Addition · 1 to 10").assertIsDisplayed()
+        compose.onNodeWithText("Subtraction · 1 to 10").assertDoesNotExist()
+        compose.onNodeWithText("Multiplication Matrix · 1 to 10").assertDoesNotExist()
+
+        compose.onNodeWithTag("history-activity-MATRIX").performClick()
+        compose.onNodeWithTag("history-operation-ADDITION").assertDoesNotExist()
+        compose.onNodeWithText("Multiplication Matrix · 1 to 10").assertIsDisplayed()
+        compose.onNodeWithText("Addition · 1 to 10").assertDoesNotExist()
+
+        compose.onNodeWithTag("history-activity-BASIC").performClick()
+        compose.onNodeWithTag("history-tab-graphs").performClick()
+        compose.onNodeWithTag("history-list").assertDoesNotExist()
+        compose.onNodeWithText("2 results", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            "Percentage correct graph. Latest 0% · Average 50% · Best 100%").assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            "Time graph. Latest 00:02 · Average 00:01 · Fastest 00:01").assertIsDisplayed()
+        compose.onNodeWithTag("history-operation-SUBTRACTION").performClick()
+        compose.onNodeWithText("1 result", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("history-tab-results").performClick()
+        compose.onNodeWithText("Subtraction · 1 to 10").assertIsDisplayed()
+        compose.onNodeWithText("Addition · 1 to 10").assertDoesNotExist()
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun appUpdatesAppearFirstWithTheCheckButtonBesideTheDetails() {
