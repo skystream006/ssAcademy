@@ -1240,9 +1240,46 @@ class MathAppTest {
             "Time graph. Latest 00:02 · Average 00:01 · Fastest 00:01").assertIsDisplayed()
         compose.onNodeWithTag("history-operation-SUBTRACTION").performClick()
         compose.onNodeWithText("1 result", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zoom in: Percentage correct").assertIsNotEnabled()
         compose.onNodeWithTag("history-tab-results").performClick()
         compose.onNodeWithText("Subtraction · 1 to 10").assertIsDisplayed()
         compose.onNodeWithText("Addition · 1 to 10").assertDoesNotExist()
+    }
+
+    @Test fun historyGraphsZoomAndPanIndependently() {
+        val results = List(8) { index ->
+            PracticeResult(index.toLong(), 1_700_000_000_000 + index, Operation.ADDITION, 10, 1_000L * index,
+                listOf(Attempt(Problem(1, 1, Operation.ADDITION), if (index % 2 == 0) 2 else 1)))
+        }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { MathTheme { MathHistoryGraphs(results) } }
+        val percentGraph = compose.onNodeWithTag("history-graph-percent")
+        val timeGraph = compose.onNodeWithTag("history-graph-time")
+        val zoomOut = compose.onNodeWithContentDescription("Zoom out: Percentage correct")
+        val zoomIn = compose.onNodeWithContentDescription("Zoom in: Percentage correct")
+        zoomOut.assertIsNotEnabled()
+        zoomIn.performClick()
+
+        fun scrollPosition(graph: SemanticsNodeInteraction): Pair<Float, Float> {
+            val range = graph.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+            return compose.runOnIdle { range.value() to range.maxValue() }
+        }
+
+        val (centered, scrollWidth) = scrollPosition(percentGraph)
+        assertTrue(scrollWidth > 0)
+        assertEquals(scrollWidth / 2f, centered, 1f)
+        compose.onNodeWithContentDescription("Zoom out: Time").assertIsNotEnabled()
+        percentGraph.performTouchInput { swipeLeft() }
+        val (panned, _) = scrollPosition(percentGraph)
+        assertTrue(panned > centered)
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(panned to scrollWidth, scrollPosition(percentGraph))
+
+        compose.onNodeWithContentDescription("Zoom in: Time").performClick()
+        assertTrue(scrollPosition(timeGraph).second > 0)
+        zoomOut.performClick().assertIsNotEnabled()
+        assertEquals(0f to 0f, scrollPosition(percentGraph))
+        compose.onNodeWithContentDescription("Zoom out: Time").assertIsEnabled()
     }
 
     @Test
