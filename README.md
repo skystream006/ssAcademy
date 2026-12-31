@@ -338,7 +338,8 @@ Saved preferences are preserved; the defaults below apply when no choice has bee
   Multiplication Matrix) and by problem type (addition, subtraction, multiplication, division).
   Problem types are not offered for the Multiplication Matrix. The **Graphs** tab plots
   percentage correct and time for the filtered results, oldest to newest, with the latest,
-  average, and best values.
+  average, and best values. Use the **+** and **−** buttons to zoom each graph
+  independently, then swipe left or right to see more of the zoomed graph.
   Math challenge entries have a translucent theme-colored background to distinguish
   them from Practice Game entries, even when no prize was earned.
   Deleting results also removes their claimed reward fragments from the available

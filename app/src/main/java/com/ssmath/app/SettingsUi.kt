@@ -1225,7 +1225,7 @@ fun HistoryScreen(model: MathViewModel) {
                     operationFilter = it.operation
                 }
                 val results = filter.apply(model.history)
-                if (showGraphs) MathHistoryGraphs(results)
+                if (showGraphs) key(filter) { MathHistoryGraphs(results) }
                 else LazyColumn(Modifier.fillMaxSize().testTag("history-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(results, key = { it.id }) { result ->
                         ListItem(

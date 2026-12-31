@@ -1,14 +1,25 @@
 package com.ssmath.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +39,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.roundToInt
+
+private const val MAX_HISTORY_GRAPH_ZOOM = 16
 
 @Composable
 internal fun MathHistoryFilters(
@@ -122,37 +136,77 @@ private fun HistoryLineChart(
     val colors = MaterialTheme.colorScheme
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
     val measurer = rememberTextMeasurer()
+    val ticks = listOf(0f, maxValue / 2f, maxValue)
+    val labels = ticks.map { measurer.measure(axisLabel(it), labelStyle) }
+    val axisWidth = with(LocalDensity.current) { labels.maxOf { it.size.width }.toDp() }
+    val chartHeight = 172.dp
+    val maxZoom = minOf(values.size, MAX_HISTORY_GRAPH_ZOOM).takeHighestOneBit().coerceAtLeast(1)
+    var zoom by rememberSaveable(maxZoom) { mutableIntStateOf(1) }
+    var initialOffset by remember { mutableIntStateOf(0) }
+    val scroll = rememberSaveable(maxZoom, zoom, saver = ScrollState.Saver) { ScrollState(initialOffset) }
+
+    fun changeZoom(nextZoom: Int) {
+        val halfWidth = scroll.viewportSize / 2f
+        initialOffset = ((scroll.value + halfWidth) * nextZoom / zoom - halfWidth).roundToInt()
+            .coerceAtLeast(0)
+        zoom = nextZoom
+    }
+
+    fun y(value: Float, height: Float): Float {
+        val top = labels.last().size.height / 2f
+        val bottom = height - labels.first().size.height / 2f
+        return bottom - (value / maxValue).coerceIn(0f, 1f) * (bottom - top)
+    }
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        Canvas(Modifier.fillMaxWidth().height(180.dp).padding(top = 8.dp).testTag(tag)
-            .semantics { contentDescription = "$title graph. $summary" }) {
-            val ticks = listOf(0f, maxValue / 2f, maxValue)
-            val labels = ticks.map { measurer.measure(axisLabel(it), labelStyle) }
-            val gap = 6.dp.toPx()
-            val left = labels.maxOf { it.size.width } + gap
-            val right = size.width - 6.dp.toPx()
-            val top = labels.last().size.height / 2f
-            val bottom = size.height - labels.first().size.height / 2f
-            fun y(value: Float) = bottom - (value / maxValue).coerceIn(0f, 1f) * (bottom - top)
-            fun x(index: Int) = if (values.size == 1) (left + right) / 2f
-                else left + index * (right - left) / (values.size - 1)
-            ticks.forEachIndexed { index, tick ->
-                val label = labels[index]
-                drawLine(colors.outlineVariant, Offset(left, y(tick)), Offset(right, y(tick)), 1.dp.toPx())
-                drawText(label, topLeft = Offset(left - gap - label.size.width, y(tick) - label.size.height / 2f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { changeZoom(zoom / 2) }, enabled = zoom > 1) {
+                Icon(Icons.Rounded.Remove, contentDescription = "Zoom out: $title")
             }
-            if (values.size > 1) {
-                val path = Path().apply {
+            Text("Zoom: ${zoom * 100}%", style = MaterialTheme.typography.labelMedium)
+            IconButton(onClick = { changeZoom(zoom * 2) }, enabled = zoom < maxZoom) {
+                Icon(Icons.Rounded.Add, contentDescription = "Zoom in: $title")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Canvas(Modifier.width(axisWidth + 2.dp).height(chartHeight)) {
+                ticks.forEachIndexed { index, tick ->
+                    val label = labels[index]
+                    drawText(label, topLeft = Offset(size.width - 2.dp.toPx() - label.size.width,
+                        y(tick, size.height) - label.size.height / 2f))
+                }
+            }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val plotWidth = maxWidth
+                Canvas(Modifier.testTag(tag).semantics { contentDescription = "$title graph. $summary" }
+                    .horizontalScroll(scroll, enabled = zoom > 1)
+                    .width(plotWidth * zoom).height(chartHeight)) {
+                    val left = 4.dp.toPx()
+                    val right = (size.width - 6.dp.toPx()).coerceAtLeast(left)
+                    fun x(index: Int) = if (values.size == 1) (left + right) / 2f
+                        else left + index * (right - left) / (values.size - 1)
+                    ticks.forEach { tick ->
+                        val height = y(tick, size.height)
+                        drawLine(colors.outlineVariant, Offset(left, height), Offset(right, height), 1.dp.toPx())
+                    }
+                    if (values.size > 1) {
+                        val path = Path().apply {
+                            values.forEachIndexed { index, value ->
+                                if (index == 0) moveTo(x(index), y(value, size.height))
+                                else lineTo(x(index), y(value, size.height))
+                            }
+                        }
+                        drawPath(path, colors.primary,
+                            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    val radius = if ((values.size - 1) / zoom >= 40) 2.dp.toPx() else 4.dp.toPx()
                     values.forEachIndexed { index, value ->
-                        if (index == 0) moveTo(x(index), y(value)) else lineTo(x(index), y(value))
+                        drawCircle(colors.primary, radius, Offset(x(index), y(value, size.height)))
                     }
                 }
-                drawPath(path, colors.primary,
-                    style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            val radius = if (values.size > 40) 2.dp.toPx() else 4.dp.toPx()
-            values.forEachIndexed { index, value -> drawCircle(colors.primary, radius, Offset(x(index), y(value))) }
         }
     }
 }
