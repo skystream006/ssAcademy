@@ -334,6 +334,11 @@ Saved preferences are preserved; the defaults below apply when no choice has bee
   The collection is saved on this device. Each presented celebration is also recorded
   with its practice result, including repeat celebrations; replaying an image does not award it again.
 - **Math Practice History** – under Result Histories, review any previously saved math result, delete one, or clear all.
+  When the history contains more than one kind, filter by activity (Basic Math, Logic Math,
+  Multiplication Matrix) and by problem type (addition, subtraction, multiplication, division).
+  Problem types are not offered for the Multiplication Matrix. The **Graphs** tab plots
+  percentage correct and time for the filtered results, oldest to newest, with the latest,
+  average, and best values.
   Math challenge entries have a translucent theme-colored background to distinguish
   them from Practice Game entries, even when no prize was earned.
   Deleting results also removes their claimed reward fragments from the available

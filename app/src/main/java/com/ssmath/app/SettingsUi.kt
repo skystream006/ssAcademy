@@ -1181,6 +1181,10 @@ fun PokemonsScreen(model: MathViewModel) {
 fun HistoryScreen(model: MathViewModel) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var showGraphs by rememberSaveable { mutableStateOf(false) }
+    var activityFilter by rememberSaveable { mutableStateOf<MathActivity?>(null) }
+    var operationFilter by rememberSaveable { mutableStateOf<Operation?>(null) }
+    val filter = MathHistoryFilter(activityFilter, operationFilter).normalized(model.history)
     val detail = model.historyDetail
     if (detail != null) {
         ScreenScaffold("Practice result", model::closeOverlay, actions = {
@@ -1210,8 +1214,20 @@ fun HistoryScreen(model: MathViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize().testTag("history-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(model.history, key = { it.id }) { result ->
+                PrimaryTabRow(selectedTabIndex = if (showGraphs) 1 else 0, containerColor = Color.Transparent) {
+                    Tab(selected = !showGraphs, onClick = { showGraphs = false }, text = { Text("Results") },
+                        modifier = Modifier.testTag("history-tab-results"))
+                    Tab(selected = showGraphs, onClick = { showGraphs = true }, text = { Text("Graphs") },
+                        modifier = Modifier.testTag("history-tab-graphs"))
+                }
+                MathHistoryFilters(model.history, filter) {
+                    activityFilter = it.activity
+                    operationFilter = it.operation
+                }
+                val results = filter.apply(model.history)
+                if (showGraphs) MathHistoryGraphs(results)
+                else LazyColumn(Modifier.fillMaxSize().testTag("history-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    items(results, key = { it.id }) { result ->
                         ListItem(
                             headlineContent = { Text("${result.gameLabel} · ${result.numberDescription.removePrefix("numbers ")}") },
                             supportingContent = {
